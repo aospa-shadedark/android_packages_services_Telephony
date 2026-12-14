@@ -19,11 +19,14 @@ package com.android.phone;
 import static android.view.View.LAYOUT_DIRECTION_LOCALE;
 import static android.view.View.TEXT_DIRECTION_LOCALE;
 
+import android.annotation.Nullable;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
 import android.content.res.TypedArray;
 import android.preference.EditTextPreference;
 import android.provider.ContactsContract.CommonDataKinds.Phone;
@@ -57,6 +60,7 @@ import android.util.Log;
 import java.util.Calendar;
 import java.util.Date;
 // QTI_END: 2018-03-26: Telephony: IMS: Call forward unconditional timer
+import java.util.List;
 
 // QTI_BEGIN: 2018-03-26: Telephony: IMS: Call forward unconditional timer
 import com.android.internal.telephony.CommandsInterface;
@@ -187,8 +191,7 @@ public class EditPhoneNumberPreference extends EditTextPreference
         setDialogLayoutResource(R.layout.pref_dialog_editphonenumber);
 
         //create intent to bring up contact list
-        mContactListIntent = new Intent(Intent.ACTION_PICK);
-        mContactListIntent.setType(Phone.CONTENT_TYPE);
+        mContactListIntent = resolveSystemContactPickerIntent(context);
 
         //get the edit phone number default settings
         TypedArray a = context.obtainStyledAttributes(attrs,
@@ -283,19 +286,49 @@ public class EditPhoneNumberPreference extends EditTextPreference
 
         //set contact picker
         if (mContactPickButton != null) {
-            mContactPickButton.setOnClickListener(new View.OnClickListener() {
-                public void onClick(View v) {
-                    if (mParentActivity != null) {
-                        mParentActivity.startActivityForResult(mContactListIntent, mPrefId);
+            if (mContactListIntent != null) {
+                mContactPickButton.setVisibility(View.VISIBLE);
+                mContactPickButton.setOnClickListener(new View.OnClickListener() {
+                    public void onClick(View v) {
+                        if (mParentActivity != null && mContactListIntent != null) {
+                            mParentActivity.startActivityForResult(mContactListIntent, mPrefId);
+                        }
                     }
-                }
-            });
+                });
+            } else {
+                mContactPickButton.setVisibility(View.GONE);
+            }
         }
 // QTI_BEGIN: 2018-03-26: Telephony: IMS: Call forward unconditional timer
         //set timer settings
         initTimeSettingsView(view);
 
 // QTI_END: 2018-03-26: Telephony: IMS: Call forward unconditional timer
+    }
+
+    /**
+     * Resolves an {@link Intent#ACTION_PICK} phone contact picker restricted to system apps,
+     * or returns {@code null} if no system activity can handle it.
+     */
+    @Nullable
+    private static Intent resolveSystemContactPickerIntent(Context context) {
+        Intent intent = new Intent(Intent.ACTION_PICK);
+        intent.setType(Phone.CONTENT_TYPE);
+        PackageManager pm = context.getPackageManager();
+        if (pm != null) {
+            List<ResolveInfo> resolveInfos = pm.queryIntentActivities(
+                    intent, PackageManager.MATCH_SYSTEM_ONLY);
+            if (resolveInfos != null) {
+                for (ResolveInfo info : resolveInfos) {
+                    if (info != null && info.activityInfo != null
+                            && !TextUtils.isEmpty(info.activityInfo.packageName)) {
+                        intent.setPackage(info.activityInfo.packageName);
+                        return intent;
+                    }
+                }
+            }
+        }
+        return null;
     }
 
     /**
